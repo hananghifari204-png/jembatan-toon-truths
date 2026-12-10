@@ -117,8 +117,16 @@
       }
       @media (min-width: 880px) {
         .wrap { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; padding-bottom: 210px; }
-        .tasks-panel { position: sticky; top: 76px; }
       }
+
+      .tasks-panel {
+        position: fixed; top: 54px; right: 0; bottom: 0; z-index: 45;
+        width: min(340px, 88vw); overflow-y: auto;
+        background: var(--paper); border-left: 2.5px solid var(--line);
+        padding: 14px 14px 90px; transform: translateX(105%);
+        transition: transform 0.25s ease;
+      }
+      .tasks-panel.open { transform: translateX(0); box-shadow: -6px 0 0 rgba(51,48,42,0.25); }
       .panel-title {
         font-family: "Caveat", cursive;
         font-size: 1.7rem; font-weight: 700; margin: 0 0 10px 2px;
@@ -339,6 +347,7 @@
       <span class="whoami" id="whoamiBox" hidden><span class="badge b-lain" id="whoamiBadge">tim</span></span>
       <button class="btn" id="installBtn" type="button">Pasang aplikasi</button>
       <button class="btn" id="soundBtn" type="button" aria-pressed="false">Nyalakan bunyi</button>
+      <button class="btn" id="tasksBtn" type="button" aria-expanded="false" aria-label="Buka panel tugas">☰ Tugas</button>
       <button class="btn" id="refreshBtn" type="button">↻ Segar</button>
       <button class="btn" id="logoutBtn" type="button" hidden>Keluar</button>
     </header>
@@ -371,7 +380,7 @@
         </div>
       </main>
 
-      <aside class="tasks-panel" aria-label="Panel tugas">
+      <aside class="tasks-panel" id="tasksPanel" aria-label="Panel tugas">
         <h2 class="panel-title">Panel tugas</h2>
         <div id="taskList">
           <div class="empty-note">Memuat tugas…</div>
@@ -512,6 +521,19 @@
         var liveLabel = document.getElementById("liveLabel");
         var liveNote = document.getElementById("liveNote");
         var refreshBtn = document.getElementById("refreshBtn");
+        var tasksBtn = document.getElementById("tasksBtn");
+        var tasksPanel = document.getElementById("tasksPanel");
+        tasksBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var open = tasksPanel.classList.toggle("open");
+          tasksBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+        document.addEventListener("click", function (ev) {
+          if (tasksPanel.classList.contains("open") && !tasksPanel.contains(ev.target)) {
+            tasksPanel.classList.remove("open");
+            tasksBtn.setAttribute("aria-expanded", "false");
+          }
+        });
         var msgInput = document.getElementById("msgInput");
         var sendBtn = document.getElementById("sendBtn");
         var sendNote = document.getElementById("sendNote");
