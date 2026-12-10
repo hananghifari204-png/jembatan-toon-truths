@@ -72,13 +72,14 @@
         color: var(--ink);
         display: flex;
         flex-direction: column;
+        padding-top: 54px;
       }
       button, select, textarea, input { font: inherit; color: inherit; }
       button, select { min-height: 34px; }
 
       /* ---------- Top bar ---------- */
       .topbar {
-        position: sticky; top: 0; z-index: 20;
+        position: fixed; top: 0; left: 0; right: 0; z-index: 50;
         background: var(--paper);
         border-bottom: 2.5px solid var(--line);
         padding: 6px 10px;
@@ -255,7 +256,7 @@
 
       /* ---------- Composer ---------- */
       .composer {
-        position: sticky; bottom: 0; z-index: 20;
+        position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
         background: var(--paper);
         border-top: 2.5px solid var(--line);
         padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
