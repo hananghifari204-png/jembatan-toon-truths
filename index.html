@@ -592,6 +592,9 @@
           whoamiBox.hidden = false;
           logoutBtn.hidden = false;
           applyIdentity();
+          if ("Notification" in window && Notification.permission === "granted") {
+            setTimeout(function () { subscribePush(); }, 600);
+          }
           startPolling();
           scheduleTokenRefresh();
           refresh(false);
@@ -816,8 +819,11 @@
           }).then(function (r) { return r.ok; }).catch(function () { return false; });
         }
         function subscribePush() {
-          if (!swRegistration || !("PushManager" in window)) return Promise.resolve(false);
-          return swRegistration.pushManager.getSubscription().then(function (existing) {
+          if (!("PushManager" in window) || !("serviceWorker" in navigator)) return Promise.resolve(false);
+          return navigator.serviceWorker.ready.then(function (reg) {
+            swRegistration = reg;
+            return reg.pushManager.getSubscription();
+          }).then(function (existing) {
             if (existing) return existing;
             return swRegistration.pushManager.subscribe({
               userVisibleOnly: true,
