@@ -829,7 +829,17 @@
               userVisibleOnly: true,
               applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
             });
-          }).then(savePushSubscription).catch(function () { return false; });
+          }).then(savePushSubscription).then(function (ok) {
+            sendNote.classList.remove("err");
+            sendNote.textContent = ok
+              ? "🔔 HP ini terdaftar untuk notifikasi grup."
+              : "🔔 Izin notifikasi ada, tapi pendaftaran ke server belum berhasil — ketuk tombol notifikasi sekali lagi.";
+            return ok;
+          }).catch(function (err) {
+            sendNote.classList.add("err");
+            sendNote.textContent = "🔔 Pendaftaran notifikasi gagal: " + (err && err.name ? err.name : "galat") + " — " + (err && err.message ? err.message : "");
+            return false;
+          });
         }
         if ("serviceWorker" in navigator) {
           navigator.serviceWorker.register("sw.js").then(function (reg) {
