@@ -348,6 +348,7 @@
       <span class="whoami" id="whoamiBox" hidden><span class="badge b-lain" id="whoamiBadge">tim</span></span>
       <button class="btn" id="installBtn" type="button">Pasang aplikasi</button>
       <button class="btn" id="soundBtn" type="button" aria-pressed="false">Nyalakan bunyi</button>
+      <button class="btn" id="notifyBtn" type="button" aria-pressed="false">🔔 Notifikasi HP</button>
       <button class="btn" id="tasksBtn" type="button" aria-expanded="false" aria-label="Buka panel tugas">☰ Tugas</button>
       <button class="btn" id="refreshBtn" type="button">↻ Segar</button>
       <button class="btn" id="logoutBtn" type="button" hidden>Keluar</button>
@@ -426,6 +427,7 @@
         var SUPABASE_URL = "https://vtiupulufukxoxtcxmgv.supabase.co";
         var PUBLISHABLE_KEY = "sb_publishable_D8x1LW3_9BpsiBOmiWA10w_1fCCh5fk";
         var REFRESH_MS = 15000;
+        var VAPID_PUBLIC_KEY = "BBZ_sZVuEzrn2beSk52Af_Lcfp2dkPj6nkUAXx9oFMnBCzwnNtAd-VRfvPvjxrq54wWlMl916xEoaTe0AlY-up0";
         var SESSION_KEY = "tt_session_v2";
 
         /* Nama tampilan tiap akun tim (email -> nama). Hanya akun yang dibuat
@@ -517,6 +519,7 @@
         var msgList = document.getElementById("msgList");
         var msgPanel = document.getElementById("msgPanel");
         var soundBtn = document.getElementById("soundBtn");
+        var notifyBtn = document.getElementById("notifyBtn");
         var taskList = document.getElementById("taskList");
         var errorBanner = document.getElementById("errorBanner");
         var liveDot = document.getElementById("liveDot");
@@ -744,11 +747,106 @@
         }
         msgPanel.addEventListener("animationend", function () { msgPanel.classList.remove("flash"); });
 
-        function notifyNewMessages() {
+        function snippetForNotification(text) {
+          var s = String(text || "").replace(/https?:\/\/\S+/g, "[tautan]").replace(/\s+/g, " ").trim();
+          return s.length > 120 ? s.slice(0, 117) + "…" : s;
+        }
+        function showPhoneNotification(m) {
+          if (!("Notification" in window) || Notification.permission !== "granted") return;
+          if (document.visibilityState === "visible" && document.hasFocus()) return;
+          var title = "💬 " + (m.sender || "Tim") + " — Jembatan Tim";
+          var opts = {
+            body: snippetForNotification(m.text),
+            icon: "icon-192.png",
+            badge: "icon-192.png",
+            tag: "jembatan-" + m.id,
+            renotify: true,
+            vibrate: [120, 60, 120],
+            data: { url: location.href }
+          };
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opts); })
+              .catch(function () { try { new Notification(title, opts); } catch (e) {} });
+          } else {
+            try { new Notification(title, opts); } catch (e) {}
+          }
+        }
+        function notifyNewMessages(newMsgs) {
           playDing();
           startTitleBlink();
           flashPanel();
+          (newMsgs || []).slice(-3).forEach(showPhoneNotification);
         }
+
+        /* ---------- Notifikasi HP (PWA + Web Push) ---------- */
+        var swRegistration = null;
+        function urlBase64ToUint8Array(base64String) {
+          var padding = "=".repeat((4 - base64String.length % 4) % 4);
+          var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+          var raw = atob(base64);
+          var out = new Uint8Array(raw.length);
+          for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+          return out;
+        }
+        function updateNotifyBtn() {
+          if (!("Notification" in window)) { notifyBtn.textContent = "🔔 Tidak didukung"; notifyBtn.disabled = true; return; }
+          if (Notification.permission === "granted") {
+            notifyBtn.textContent = "🔔 Notifikasi menyala";
+            notifyBtn.setAttribute("aria-pressed", "true");
+          } else if (Notification.permission === "denied") {
+            notifyBtn.textContent = "🔔 Notifikasi diblokir";
+            notifyBtn.setAttribute("aria-pressed", "false");
+          } else {
+            notifyBtn.textContent = "🔔 Nyalakan notifikasi";
+            notifyBtn.setAttribute("aria-pressed", "false");
+          }
+        }
+        function savePushSubscription(sub) {
+          if (!sub || !session) return Promise.resolve(false);
+          var j = sub.toJSON();
+          return fetch(SUPABASE_URL + "/rest/v1/push_subscriptions?on_conflict=endpoint", {
+            method: "POST",
+            headers: Object.assign({}, authHeaders(), { "Prefer": "resolution=merge-duplicates" }),
+            body: JSON.stringify({
+              endpoint: j.endpoint,
+              p256dh: j.keys && j.keys.p256dh,
+              auth: j.keys && j.keys.auth,
+              member: currentName
+            })
+          }).then(function (r) { return r.ok; }).catch(function () { return false; });
+        }
+        function subscribePush() {
+          if (!swRegistration || !("PushManager" in window)) return Promise.resolve(false);
+          return swRegistration.pushManager.getSubscription().then(function (existing) {
+            if (existing) return existing;
+            return swRegistration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+            });
+          }).then(savePushSubscription).catch(function () { return false; });
+        }
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.register("sw.js").then(function (reg) {
+            swRegistration = reg;
+            if ("Notification" in window && Notification.permission === "granted") subscribePush();
+          }).catch(function () {});
+        }
+        notifyBtn.addEventListener("click", function () {
+          if (!("Notification" in window)) return;
+          Notification.requestPermission().then(function (perm) {
+            updateNotifyBtn();
+            if (perm === "granted") {
+              subscribePush();
+              if (swRegistration) {
+                swRegistration.showNotification("🔔 Notifikasi Jembatan Tim menyala", {
+                  body: "Pesan baru dari grup akan muncul di HP ini, seperti WhatsApp.",
+                  icon: "icon-192.png", badge: "icon-192.png", vibrate: [120, 60, 120]
+                });
+              }
+            }
+          });
+        });
+        updateNotifyBtn();
 
         window.addEventListener("focus", stopTitleBlink);
         document.addEventListener("pointerdown", stopTitleBlink);
@@ -912,17 +1010,17 @@
             renderMessages(messages);
             renderTasks(tasks);
             var maxId = 0;
-            var hasNewFromOther = false;
+            var newFromOthers = [];
             messages.forEach(function (m) {
               var id = Number(m.id);
               if (isNaN(id)) return;
               if (id > maxId) maxId = id;
               if (lastMaxId >= 0 && id > lastMaxId &&
                   String(m.sender || "").trim().toLowerCase() !== currentName.toLowerCase()) {
-                hasNewFromOther = true;
+                newFromOthers.push(m);
               }
             });
-            if (!firstLoad && hasNewFromOther) notifyNewMessages();
+            if (!firstLoad && newFromOthers.length) notifyNewMessages(newFromOthers);
             lastMaxId = maxId;
             clearError();
             liveNote.textContent = fmtClock.format(new Date()) + " WIB";
